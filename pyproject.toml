@@ -22,9 +22,6 @@ dependencies = [
     "svg2mpl>=0.1.0",
 ]
 
-[project.optional-dependencies]
-examples = ["distinctipy"]
-
 [project.urls]
 Repository = "https://github.com/tkclam/flyplotlib"
 Issues = "https://github.com/tkclam/flyplotlib/issues"

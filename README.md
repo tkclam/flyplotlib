@@ -3,13 +3,13 @@
 [![PyPI version](https://badge.fury.io/py/flyplotlib.svg)](https://badge.fury.io/py/flyplotlib)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/tkclam/flyplotlib/blob/main/LICENSE)
 
-**flyplotlib** adds vector graphics of fruit flies (*Drosophila melanogaster*) and
-their leg muscles to [matplotlib](https://matplotlib.org/) plots. Use it to
-illustrate trajectories, orientations, schematics, and to color leg muscles by
-per-muscle values (e.g. activity or connectivity).
+**flyplotlib** adds vector graphics of fruit flies (*Drosophila melanogaster*),
+posed NeuroMechFly cartoons, and their leg muscles to
+[matplotlib](https://matplotlib.org/) plots. Use it to illustrate postures,
+trajectories, schematics, and to color leg muscles by per-muscle values (e.g.
+activity or connectivity).
 
 <p align="center">
-  <img src="assets/flies.png" width="46%" alt="Flies with different sizes, rotations and styles"/>
   <img src="assets/muscles.png" width="22%" alt="Leg muscles colored by value"/>
 </p>
 
@@ -30,36 +30,70 @@ Requires Python ≥ 3.10. The runtime dependencies are `matplotlib`, `numpy`,
 
 ## Usage
 
-### Add flies to a plot
+### Add a posed NeuroMechFly
+
+`add_neuromechfly` draws a fly cartoon in an arbitrary posture, built from the
+[NeuroMechFly v2](https://github.com/NeLy-EPFL/flygym) biomechanical model. Given
+joint angles and a view, it runs forward kinematics on the model's body segments,
+projects them orthographically, and fills the silhouette of each segment's
+projected mesh (z-ordered by depth):
 
 ```python
 import matplotlib.pyplot as plt
-from flyplotlib import add_fly
+from flyplotlib import add_neuromechfly
 
 fig, ax = plt.subplots()
-add_fly(xy=(0, 0), ax=ax)
-add_fly(xy=(2, -0.5), rotation=30, length=2, alpha=0.3, ax=ax)
-add_fly(xy=(3.5, 0), rotation=-45, grayscale=True, ax=ax)
-add_fly(xy=(6.5, 0), alpha=0.5, exclude=["leg", "stripe", "haltere"], ax=ax)
-ax.set_aspect(1)
+add_neuromechfly(view="right", ax=ax)          # neutral standing pose
+ax.set_aspect("equal")
+ax.autoscale()
 ```
 
-`add_fly` accepts a position (`xy`), `rotation` in degrees, a `length`, and any
-matplotlib patch keyword (e.g. `alpha`, `edgecolor`). Parts can be hidden with
-`exclude` (regular expressions matched against SVG path IDs).
+`joint_angles` is a mapping of DOF name (`"{parent}-{child}-{axis}"`, e.g.
+`"c_thorax-lf_coxa-pitch"`) to angle in degrees (pass `degrees=False` for radians,
+to feed flygym simulation output directly). Unspecified DOFs fall back to the
+neutral standing pose, so any subset can be set:
 
-Flies are aligned by their body, so they line up nicely along a trajectory:
+```python
+add_neuromechfly(
+    joint_angles={
+        "c_thorax-lf_coxa-pitch": 60,
+        "lf_coxa-lf_trochanterfemur-pitch": -60,
+        "lf_trochanterfemur-lf_tibia-pitch": 40,
+    },
+    view="right",
+)
+```
+
+`view` is one of `"left"`, `"right"`, `"front"` or `"back"`; placement is
+controlled by `xy`, `rotation`, `length` and `origin`. Segments are drawn with
+black outlines by default (pass `edgecolor="none"` to disable) and lightly
+smoothed to remove the mesh's triangle "staircase" (tune or disable via
+`smoothing`). Segments can be hidden with `exclude` (regular expressions on segment
+names, e.g. `"wing"` or `"r._"` for the right legs) and recolored with `colors` (a
+`{pattern: color}` mapping); colors otherwise come from the model itself.
+`neutral_pose()` and `neuromechfly_segments()` list the available DOF and segment
+names.
+
+The body meshes and model metadata are bundled with the package, so this needs no
+`flygym`/`mujoco`. The silhouette of a given pose/view is cached, so laying out
+many flies (e.g. varying only `xy`/`rotation`/`length`) is cheap. That makes it
+practical to lay several out along a trajectory:
 
 ```python
 import numpy as np
 
 fig, ax = plt.subplots(figsize=(7, 2))
 for x in np.arange(4 * np.pi, 0, -np.pi / 8):
-    add_fly(xy=(x, np.sin(x)), rotation=np.rad2deg(np.arctan(np.cos(x))), length=1.2, ax=ax)
+    add_neuromechfly(
+        view="right",
+        xy=(x, np.sin(x)),
+        rotation=np.rad2deg(np.arctan(np.cos(x))),
+        length=1.2,
+        ax=ax,
+    )
 ax.set_aspect(1)
+ax.autoscale()
 ```
-
-<p align="center"><img src="assets/trajectory.png" width="70%" alt="Flies following a sine trajectory"/></p>
 
 ### Color leg muscles by value
 
@@ -114,60 +148,12 @@ from flyplotlib import add_paths
 add_paths("my_drawing.svg", xy=(1, 2), rotation=45, width=3)
 ```
 
-### Add a posed NeuroMechFly
-
-`add_neuromechfly` draws a fly cartoon in an arbitrary posture, built from the
-[NeuroMechFly v2](https://github.com/NeLy-EPFL/flygym) biomechanical model. Given
-joint angles and a view, it runs forward kinematics on the model's body segments,
-projects them orthographically, and fills the silhouette of each segment's
-projected mesh (z-ordered by depth):
-
-```python
-import matplotlib.pyplot as plt
-from flyplotlib import add_neuromechfly
-
-fig, ax = plt.subplots()
-add_neuromechfly(view="right", ax=ax)          # neutral standing pose
-ax.set_aspect("equal")
-ax.autoscale()
-```
-
-`joint_angles` is a mapping of DOF name (`"{parent}-{child}-{axis}"`, e.g.
-`"c_thorax-lf_coxa-pitch"`) to angle in degrees (pass `degrees=False` for radians,
-to feed flygym simulation output directly). Unspecified DOFs fall back to the
-neutral standing pose, so any subset can be set:
-
-```python
-add_neuromechfly(
-    joint_angles={
-        "c_thorax-lf_coxa-pitch": 60,
-        "lf_coxa-lf_trochanterfemur-pitch": -60,
-        "lf_trochanterfemur-lf_tibia-pitch": 40,
-    },
-    view="right",
-)
-```
-
-`view` is one of `"left"`, `"right"`, `"front"` or `"back"`; placement
-follows the same `xy`/`rotation`/`length`/`origin` API as `add_fly`. Segments are
-drawn with black outlines by default (pass `edgecolor="none"` to disable) and
-lightly smoothed to remove the mesh's triangle "staircase" (tune or disable via
-`smoothing`). Segments can be hidden with `exclude` (regular expressions on segment
-names, e.g. `"wing"` or `"r._"` for the right legs) and recolored with `colors` (a
-`{pattern: color}` mapping); colors otherwise come from the model itself.
-`neutral_pose()` and `neuromechfly_segments()` list the available DOF and segment
-names.
-
-The body meshes and model metadata are bundled with the package, so this needs no
-`flygym`/`mujoco`. The silhouette of a given pose/view is cached, so laying out
-many flies (e.g. varying only `xy`/`rotation`/`length`) is cheap.
-
 ## Performance
 
 Parsing an SVG and computing its exact (Bézier) bounding box is expensive, so
-both are cached per file. Repeated `add_fly`/`add_muscles` calls — common when
-laying out many flies — reuse the cached geometry and run roughly **25× faster**
-than re-parsing each time (~0.5 ms vs ~13 ms per call on the bundled fly).
+both are cached per file. Repeated `add_muscles`/`add_paths` calls — common when
+laying out many muscle diagrams — reuse the cached geometry and run roughly
+**25× faster** than re-parsing each time (~0.5 ms vs ~13 ms per call).
 
 ## Development
 

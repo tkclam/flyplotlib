@@ -85,7 +85,7 @@ _JOINTS = _connected_pairs()
 NEUROMECHFLY_SEGMENTS: tuple[str, ...] = (_ROOT, *(child for _, child in _JOINTS))
 
 # Default segments that align by body (excluded when normalizing placement) and
-# default segments hidden for a cleaner cartoon, mirroring add_fly's conventions.
+# default segments hidden for a cleaner cartoon.
 _BODY_BBOX_EXCLUDE = (
     r"_(coxa|trochanterfemur|tibia|tarsus\d)$",
     r"_wing$",
@@ -571,7 +571,7 @@ def add_neuromechfly(
     if not segments:
         return {}
 
-    # Place/scale/rotate the fly: align by the body bounding box, like add_fly.
+    # Place/scale/rotate the fly: align by the body bounding box.
     scale = 1.0 if length is None else length / max(span.max(), 1e-9)
     anchor = lo + np.asarray(origin) * span
     affine = (
