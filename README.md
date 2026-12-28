@@ -156,7 +156,8 @@ trochanter stop short of it. Muscle widths and overlaps are schematic, and femur
 and tarsus are shortened.
 
 Pass `leg_pose="natural"` as well to draw the leg bent as in the neutral standing pose
-instead, seen straight onto the plane through its joints.
+instead, seen straight onto the plane through its joints and with the true proportions of
+its segments.
 
 Two muscles are only in these drawings: `Segment.TARSUS_RETRO_DEPRESSOR`, and
 `Segment.PLEURAL_TROCHANTER_FLEXOR`, which Miller (1950) called the pleural remotor of the

@@ -20,8 +20,8 @@ muscles are drawn on top. Tendons are not drawn; most were not traced.
 
 The `_natural` drawings show the same leg in the neutral standing pose, projected onto the
 plane fitted to its joints from the thorax to the tarsus, which lie within a few um of it.
-It is drawn with the same strands and shortened segments, and some muscles in and near the
-thorax are moved by up to 40 um to keep them apart (`MOVE`).
+The segments have their true proportions. Thorax muscles are the same slim strands, and
+some muscles in and near the thorax are moved by up to 40 um to keep them apart (`MOVE`).
 """
 
 import json
@@ -148,16 +148,6 @@ def direction(degrees):
     return turn(np.array([1.0, 0.0]), degrees)
 
 
-def shorten(along, k, trochanter):
-    """Drawn position (mm) along segment `k`. The trochanter keeps its length."""
-    if k == 0:
-        return along
-    if k > 1:
-        return along * SHORTEN[k - 1]
-    beyond = np.maximum(along - trochanter, 0)
-    return np.minimum(along, trochanter) + beyond * SHORTEN[0]
-
-
 def half_plane(start, d, along, proximal):
     """The part of the drawing before or after a cut across the femur."""
     n = turn(d, 90)
@@ -195,7 +185,13 @@ class FlatLeg:
             self.start.append(self.start[-1] + d * self.shorten(length, k))
 
     def shorten(self, along, k):
-        return shorten(along, k, self.trochanter)
+        """Drawn position (mm) along segment `k`. The trochanter keeps its length."""
+        if k == 0:
+            return along
+        if k > 1:
+            return along * SHORTEN[k - 1]
+        beyond = np.maximum(along - self.trochanter, 0)
+        return np.minimum(along, self.trochanter) + beyond * SHORTEN[0]
 
     def local(self, x, segment):
         """Along the segment, toward its flexor side, and across (mm)."""
@@ -235,32 +231,14 @@ class NaturalLeg:
         up /= np.linalg.norm(up)
         self.view = np.stack([np.cross(up, normal), up], 1)
         self.joints = (joints - self.hip) @ self.view
-        steps = np.diff(self.joints, axis=0)
-        length = np.linalg.norm(steps, axis=1)
-        self.along = steps / length[:, None]
-        self.along = np.r_[self.along, self.along[-1:]]
-        self.trochanter = FEMUR_START[prefix]
-        self.start = [np.zeros(2)]
-        for k, (d, n) in enumerate(zip(self.along[:-1], length, strict=True)):
-            self.start.append(self.start[-1] + d * self.shorten(n, k))
-
-    def shorten(self, along, k):
-        return shorten(along, k, self.trochanter)
 
     def draw(self, x, segment, from_thorax=False):
-        k = SEGMENTS.index(segment)
-        q = (x - self.hip) @ self.view
-        if k > 0 and not from_thorax:
-            q = q - self.joints[k]
-            d = self.along[k]
-            n = turn(d, 90)
-            width = TARSUS_WIDTH if segment.startswith("tarsus") else 1.0
-            along, across = (q @ d)[..., None], (q @ n)[..., None]
-            q = self.start[k] + self.shorten(along, k) * d + across * width * n
-        return q * UM
+        return (x - self.hip) @ self.view * UM
 
     def half(self, along, proximal):
-        return half_plane(self.start[1], self.along[1], along, proximal)
+        start, end = self.joints[1:3]
+        d = (end - start) / np.linalg.norm(end - start)
+        return half_plane(start, d, along, proximal)
 
 
 class Model:
