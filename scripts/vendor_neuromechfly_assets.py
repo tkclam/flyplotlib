@@ -5,9 +5,9 @@ downloads the simplified body meshes and the model metadata (rigging, neutral
 pose, colors) from the flygym repository and writes them into
 ``src/flyplotlib/data/neuromechfly/`` in a runtime-friendly form:
 
-* ``meshes/*.stl``    -- one mesh per left/center body segment (simplified where
-                         available, full-resolution otherwise). Right-side
-                         segments reuse the mirrored left mesh at runtime.
+* ``meshes/*.stl``    -- one simplified mesh per left/center body segment.
+                         Right-side segments reuse the mirrored left mesh at
+                         runtime.
 * ``rigging.json``    -- ``{segment: {"pos": [3], "quat": [w, x, y, z]}}``.
 * ``neutral_pose.json`` -- ``{dof_name: angle_deg}`` for the default standing
                          pose (left/center only; right derived by mirroring).
@@ -19,10 +19,11 @@ flyplotlib's MIT license as long as attribution is preserved (see ``NOTICE``).
 
 Usage::
 
-    uv run python scripts/vendor_neuromechfly_assets.py            # download
-    uv run python scripts/vendor_neuromechfly_assets.py --src PATH # local checkout
+    uv run --with pyyaml python scripts/vendor_neuromechfly_assets.py
 
-Requires ``pyyaml`` (dev-only; the runtime package reads the generated JSON).
+This downloads the flygym release named by ``REF``. Pass ``--src PATH`` to read a
+local flygym checkout instead. Afterwards, update the test reference with
+``scripts/make_flygym_reference.py``.
 """
 
 from __future__ import annotations
@@ -31,15 +32,14 @@ import argparse
 import fnmatch
 import json
 import sys
-import urllib.error
 import urllib.request
 from pathlib import Path
 
 import yaml
 
-REF = "dev-v2.0.3"
+REF = "v2.1.1"
 RAW = f"https://raw.githubusercontent.com/NeLy-EPFL/flygym/{REF}"
-MODEL = "src/flygym/assets/model"
+MODEL = "src/flygym/assets/model/neuromechfly"
 
 # Output directory (relative to the repo root, i.e. this script's parent's parent).
 OUT_DIR = Path(__file__).resolve().parent.parent / "src/flyplotlib/data/neuromechfly"
@@ -101,15 +101,7 @@ def vendor_meshes(src: Path | None, out: Path) -> None:
     mesh_out = out / "meshes"
     mesh_out.mkdir(parents=True, exist_ok=True)
     for name in mesh_basenames():
-        data = None
-        for sub in ("simplified_max2000faces", "fullsize"):
-            try:
-                data = _read(src, f"{MODEL}/meshes/{sub}/{name}.stl")
-                break
-            except (FileNotFoundError, urllib.error.HTTPError):
-                continue
-        if data is None:
-            raise FileNotFoundError(f"No mesh found for {name}")
+        data = _read(src, f"{MODEL}/meshes/simplified_max2000faces/{name}.stl")
         (mesh_out / f"{name}.stl").write_bytes(data)
         print(f"  mesh {name}.stl ({len(data) // 1024} KB)")
 
@@ -177,7 +169,8 @@ def write_notice(out: Path) -> None:
         "NeuroMechFly v2 reference:\n"
         "  Wang-Chen et al. (2024), NeuroMechFly v2, Nature Methods.\n"
         "  https://doi.org/10.1038/s41592-024-02497-y\n\n"
-        "Regenerate with: python scripts/vendor_neuromechfly_assets.py\n"
+        "Regenerate with: uv run --with pyyaml python "
+        "scripts/vendor_neuromechfly_assets.py\n"
     )
     print("  NOTICE")
 

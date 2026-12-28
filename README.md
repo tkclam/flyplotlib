@@ -49,9 +49,8 @@ ax.autoscale()
 ```
 
 `joint_angles` is a mapping of DOF name (`"{parent}-{child}-{axis}"`, e.g.
-`"c_thorax-lf_coxa-pitch"`) to angle in degrees (pass `degrees=False` for radians,
-to feed flygym simulation output directly). Unspecified DOFs fall back to the
-neutral standing pose, so any subset can be set:
+`"c_thorax-lf_coxa-pitch"`) to angle in degrees (pass `degrees=False` for radians).
+Unspecified DOFs fall back to the neutral standing pose, so any subset can be set:
 
 ```python
 add_neuromechfly(
@@ -64,8 +63,22 @@ add_neuromechfly(
 )
 ```
 
-`view` is one of `"left"`, `"right"`, `"front"` or `"back"`; placement is
-controlled by `xy`, `rotation`, `length` and `origin`. Segments are drawn with
+Names, signs and units match [flygym](https://github.com/NeLy-EPFL/flygym), so you
+can draw a recorded or simulated pose from its joint angles. Set `axis_order` to the
+one of your flygym skeleton: `"pitch_roll_yaw"` (the default) or `"yaw_pitch_roll"`,
+which joint angles from recorded behavior usually have:
+
+```python
+add_neuromechfly(angles, degrees=False, axis_order="yaw_pitch_roll", view="top")
+```
+
+The model is the one of flygym 2.1. Leave out wing, haltere and antenna (pedicel and
+arista) angles that come from flygym 2.0, where these parts had a different rest
+orientation or neutral angle.
+
+`view` is one of `"left"`, `"right"`, `"front"`, `"back"`, `"top"` or `"bottom"`;
+placement is controlled by `xy`, `rotation`, `length` and `origin`. A fly is one layer,
+whose place among other artists is set by `zorder`. Segments are drawn with
 black outlines by default (pass `edgecolor="none"` to disable) and lightly
 smoothed to remove the mesh's triangle "staircase" (tune or disable via
 `smoothing`). Segments can be hidden with `exclude` (regular expressions on segment
@@ -118,7 +131,8 @@ ax.axis("off")
 fig.colorbar(mappable, ax=ax, shrink=0.35, orientation="horizontal")
 ```
 
-Muscles without a value (or with `nan`) are left uncolored. Muscle names are
+Muscles without a value (or with `nan`) are white; pass e.g. `missing="0.85"` to tell
+them from muscles whose value maps to white. Muscle names are
 resolved by `Segment.from_str`, which tolerates different separators,
 abbreviations and word order (`"Tibia extensor MN"`, `"tibia_extensor"` and
 `"ti-extensor"` all map to `Segment.TIBIA_EXTENSOR`).
@@ -140,7 +154,9 @@ patches["Ti-flexor"].set_edgecolor("k")
 ### Custom SVGs
 
 `add_paths` draws any SVG file (its `<path>` elements), so you can use your own
-artwork with the same placement/rotation/scaling API:
+artwork with the same placement/rotation/scaling API. It is drawn upright; pass
+`flip_y=False` to keep SVG's downward y-axis. Gradient fills and rotated text do not
+follow the flip:
 
 ```python
 from flyplotlib import add_paths
@@ -151,9 +167,9 @@ add_paths("my_drawing.svg", xy=(1, 2), rotation=45, width=3)
 ## Performance
 
 Parsing an SVG and computing its exact (Bézier) bounding box is expensive, so
-both are cached per file. Repeated `add_muscles`/`add_paths` calls — common when
-laying out many muscle diagrams — reuse the cached geometry and run roughly
-**25× faster** than re-parsing each time (~0.5 ms vs ~13 ms per call).
+both are cached per file. Repeated `add_paths` calls reuse the cached geometry and take
+about a millisecond if the drawing can be drawn as one collection. `add_muscles` and
+`mushow` draw one patch per muscle, which takes some tens of milliseconds per leg.
 
 ## Development
 
@@ -162,7 +178,7 @@ This project uses [uv](https://docs.astral.sh/uv/):
 ```sh
 git clone https://github.com/tkclam/flyplotlib
 cd flyplotlib
-uv sync --extra examples   # create the environment
+uv sync                    # create the environment
 uv run pytest              # run the test suite
 uv run ruff check          # lint
 uv run ruff format         # format
@@ -173,8 +189,8 @@ Runnable examples live in [`examples/`](examples/).
 ## Citing
 
 The fly leg muscle anatomy and motor neuron naming follow Lesser et al. (2024),
-*Connectomic reconstruction of a female Drosophila ventral nerve cord*, Nature.
-https://doi.org/10.1038/s41586-024-07389-x
+*Synaptic architecture of leg and wing premotor control networks in Drosophila*,
+Nature. https://doi.org/10.1038/s41586-024-07600-z
 
 `add_neuromechfly` uses meshes and rigging from the
 [flygym](https://github.com/NeLy-EPFL/flygym) project (Apache-2.0; see
