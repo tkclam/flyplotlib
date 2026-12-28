@@ -137,6 +137,31 @@ resolved by `Segment.from_str`, which tolerates different separators,
 abbreviations and word order (`"Tibia extensor MN"`, `"tibia_extensor"` and
 `"ti-extensor"` all map to `Segment.TIBIA_EXTENSOR`).
 
+The default drawing is a schematic front leg. The middle and hind leg have other muscles,
+so draw them with `leg`:
+
+```python
+fig, axs = plt.subplots(1, 3, figsize=(7, 4))
+for ax, leg in zip(axs, ("front", "middle", "hind")):
+    mushow({Segment.TIBIA_EXTENSOR: 1}, leg=leg, ax=ax)
+    ax.set_aspect("equal")
+    ax.axis("off")
+```
+
+These are left legs opened up flat, with the fly facing left (`scale=(-1, -1)` gives the
+right legs). The front leg is seen from outside, the other two from outside and in front.
+The muscles lie where they do in a 3D model traced from X-ray scans, cut off at the
+outline of their leg segment. Tendons are not drawn, so the thorax muscles that move the
+trochanter stop short of it. Muscle widths and overlaps are schematic, and femur, tibia
+and tarsus are shortened.
+
+Pass `leg_pose="natural"` as well to draw the leg bent as in the neutral standing pose
+instead, seen straight onto the plane through its joints.
+
+Two muscles are only in these drawings: `Segment.TARSUS_RETRO_DEPRESSOR`, and
+`Segment.PLEURAL_TROCHANTER_FLEXOR`, which Miller (1950) called the pleural remotor of the
+middle and hind leg. A value for a muscle that a leg lacks gives a warning.
+
 ### Style individual muscles
 
 For full control, use `add_muscles`, which returns a dict of patches keyed by
