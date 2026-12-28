@@ -276,7 +276,8 @@ def add_muscles(
     leg_pose : {"flat", "natural"}, optional
         How `leg` is posed. `"flat"` (default) opens it up. `"natural"` shows it bent
         as in the neutral standing pose, seen straight onto the plane through its
-        joints; a few muscles in and near the thorax are moved slightly apart.
+        joints and with the true proportions of its segments; a few muscles in and
+        near the thorax are moved slightly apart.
     **global_kwargs
         Keyword arguments applied to every path.
 
