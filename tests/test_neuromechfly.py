@@ -1,4 +1,7 @@
-"""Tests for :mod:`flyplotlib.neuromechfly`."""
+"""Tests for `flyplotlib.neuromechfly`."""
+
+import json
+from pathlib import Path
 
 import matplotlib
 
@@ -9,6 +12,7 @@ import numpy as np
 import pytest
 from matplotlib.colors import to_rgba
 from matplotlib.patches import PathPatch
+from matplotlib.transforms import Affine2D
 
 from flyplotlib import (
     NEUROMECHFLY_SEGMENTS,
@@ -17,8 +21,12 @@ from flyplotlib import (
     neutral_pose,
 )
 from flyplotlib.neuromechfly import (
+    _VIEW_MATRICES,
     _data_dir,
     _load_left_triangles,
+    _parse_axis_order,
+    _resolve_angles,
+    _segment_transforms,
     _segment_triangles,
     _silhouette_path,
 )
@@ -65,12 +73,73 @@ def test_neutral_pose_default(ax):
         )
 
 
-def test_neutral_pose_mirrors_roll_yaw():
+def test_neutral_pose_lists_every_dof_with_equal_sides():
     pose = neutral_pose()
-    # Pitch is preserved across sides; roll/yaw are negated for the right side.
-    assert pose["c_thorax-rf_coxa-pitch"] == pose["c_thorax-lf_coxa-pitch"]
-    assert pose["c_thorax-rf_coxa-roll"] == -pose["c_thorax-lf_coxa-roll"]
-    assert pose["c_thorax-rf_coxa-yaw"] == -pose["c_thorax-lf_coxa-yaw"]
+    assert len(pose) == 3 * (len(NEUROMECHFLY_SEGMENTS) - 1)
+    for axis in ("pitch", "roll", "yaw"):  # flygym's convention
+        left = pose[f"c_thorax-lf_coxa-{axis}"]
+        assert left != 0
+        assert pose[f"c_thorax-rf_coxa-{axis}"] == left
+
+
+@pytest.mark.parametrize("axis_order", ["pitch_roll_yaw", "yaw_pitch_roll"])
+def test_kinematics_match_flygym(axis_order):
+    # Computed by MuJoCo; see scripts/make_flygym_reference.py.
+    path = Path(__file__).parent / "data" / "flygym_reference.json"
+    reference = json.loads(path.read_text())[axis_order]
+    axes = _parse_axis_order(axis_order)
+    angles = _resolve_angles(reference["angles_rad"], degrees=False, axis_order=axes)
+    transforms = _segment_transforms(angles, axes)
+    to_root = np.linalg.inv(transforms["c_thorax"])
+    assert set(reference["positions_mm"]) == set(NEUROMECHFLY_SEGMENTS)
+    for segment, position in reference["positions_mm"].items():
+        actual = to_root @ transforms[segment]
+        np.testing.assert_allclose(actual[:3, 3], position, atol=2e-6, err_msg=segment)
+        # The position does not depend on the segment's own joint, its x and y axes do.
+        x_and_y = reference["x_and_y_axes"][segment]
+        np.testing.assert_allclose(
+            actual[:3, :2].T.ravel(), x_and_y, atol=2e-6, err_msg=segment
+        )
+
+
+def test_neutral_pose_in_yaw_pitch_roll():
+    # The angles of flygym's own neutral/yaw_pitch_roll.yaml, which are rounded.
+    pose = neutral_pose(axis_order="yaw_pitch_roll")
+    expected = {
+        "c_thorax-lf_coxa": (-17, 19, 33),
+        "c_thorax-lm_coxa": (-10, 8, 87),
+        "c_thorax-lh_coxa": (3, 24, 134),
+        "lf_coxa-lf_trochanterfemur": (0, -139, -15),
+    }
+    for joint, angles in expected.items():
+        actual = [pose[f"{joint}-{axis}"] for axis in ("yaw", "pitch", "roll")]
+        np.testing.assert_allclose(actual, angles, atol=1)
+
+
+def test_axis_order_changes_the_drawing_but_not_the_neutral_fly(ax):
+    def outline(joint_angles, axis_order):
+        patches = add_neuromechfly(joint_angles, axis_order=axis_order, ax=ax)
+        return np.vstack([p.get_path().vertices for p in patches.values()])
+
+    # The angles left out are the neutral ones, converted to the axis order.
+    neutral = outline(None, "pitch_roll_yaw")
+    np.testing.assert_allclose(outline(None, "yaw_pitch_roll"), neutral, atol=1e-6)
+    partial = {"c_thorax-lf_coxa-pitch": 60, "lh_trochanterfemur-lh_tibia-pitch": 40}
+    full = neutral_pose(axis_order="yaw_pitch_roll") | partial
+    drawn = outline(partial, "yaw_pitch_roll")
+    np.testing.assert_allclose(drawn, outline(full, "yaw_pitch_roll"))
+    other = outline(full, "pitch_roll_yaw")
+    assert other.shape != drawn.shape or not np.allclose(other, drawn, atol=1e-2)
+
+
+def test_bad_joint_angles_raise(ax):
+    with pytest.raises(ValueError, match="mean 'lf_trochanterfemur-lf_tibia-pitch'"):
+        add_neuromechfly({"lf_femur-lf_tibia-pitch": 90}, ax=ax)
+    with pytest.raises(ValueError, match="nan"):
+        add_neuromechfly({"c_thorax-c_head-pitch": np.nan}, ax=ax)
+    with pytest.raises(ValueError, match="axis_order"):
+        add_neuromechfly(axis_order="roll_pitch_yaw", ax=ax)
+    assert not ax.patches
 
 
 def test_exclude_patterns(ax):
@@ -97,6 +166,22 @@ def test_black_edges_on_by_default_and_disable(ax):
     # Disable via edgecolor="none" -> fully transparent edge.
     none_edges = add_neuromechfly(ax=ax, edgecolor="none")
     assert all(p.get_edgecolor()[3] == 0 for p in none_edges.values())
+
+
+def test_default_smoothing_keeps_tarsi(ax):
+    # The tolerance must scale with the segment, or thin ones collapse to slivers.
+    def area(patch):
+        polygons = patch.get_path().to_polygons()
+        return max(
+            abs(np.sum(x * np.roll(y, 1) - y * np.roll(x, 1))) / 2
+            for x, y in (polygon.T for polygon in polygons)
+        )
+
+    raw = add_neuromechfly(ax=ax, smoothing=0)
+    smoothed = add_neuromechfly(ax=ax)
+    for segment in raw:
+        if "tarsus" in segment:
+            assert 0.9 < area(smoothed[segment]) / area(raw[segment]) < 1.2, segment
 
 
 def test_smoothing_reduces_vertices(ax):
@@ -134,6 +219,52 @@ def test_views_produce_finite_silhouettes(ax, view):
         verts = patch.get_path().vertices
         assert len(verts) >= 4  # at least one triangle (4 path vertices)
         assert np.isfinite(verts).all()
+
+
+@pytest.mark.parametrize("view, near, far", [("left", "l", "r"), ("right", "r", "l")])
+def test_side_views_draw_the_near_side_on_top(ax, view, near, far):
+    order = list(add_neuromechfly(ax=ax, view=view))
+    for part in ("_wing", "_eye", "f_tibia", "m_tibia", "h_tibia"):
+        assert order.index(near + part) > order.index("c_thorax")
+        assert order.index(far + part) < order.index("c_thorax")
+
+
+def test_views_are_rotations():
+    # A reflection would swap near and far.
+    for name, matrix in _VIEW_MATRICES.items():
+        np.testing.assert_allclose(np.linalg.det(matrix), 1, err_msg=name)
+
+
+def test_fly_is_a_single_layer(ax):
+    first = add_neuromechfly(ax=ax, zorder=5, facecolor="red", label="fly")
+    add_neuromechfly(ax=ax, zorder=5, xy=(1, 0))
+    assert {p.get_zorder() for p in ax.patches} == {5}
+    assert list(ax.patches[: len(first)]) == list(first.values())
+    assert {tuple(p.get_facecolor()) for p in first.values()} == {to_rgba("red")}
+    assert ax.get_legend_handles_labels()[1] == ["fly"]
+
+
+def test_axes_limits(ax):
+    add_neuromechfly(ax=ax, xy=(10, 20))
+    (x0, x1), (y0, y1) = ax.get_xlim(), ax.get_ylim()
+    assert x0 < 9 < 11 < x1 and y0 < 19.5 < 20.5 < y1  # the fly is in view
+    # A fly in axes coordinates leaves the data limits alone.
+    add_neuromechfly(ax=ax, xy=(0.1, 0.9), length=0.1, transform=ax.transAxes)
+    assert ax.get_xlim() == (x0, x1) and ax.get_ylim() == (y0, y1)
+    # Data coordinates along x only.
+    add_neuromechfly(ax=ax, xy=(50, 0.5), transform=ax.get_xaxis_transform())
+    assert ax.get_xlim()[1] > 51 and ax.get_ylim() == (y0, y1)
+    # A transform on top of the data coordinates.
+    add_neuromechfly(ax=ax, transform=Affine2D().translate(100, 0) + ax.transData)
+    assert 101 < ax.get_xlim()[1] < 110
+
+
+def test_legend_entry_has_the_color_of_the_thorax(ax):
+    colors = {"tarsus": "k"}
+    add_neuromechfly(ax=ax, facecolor="tab:blue", colors=colors, label="fly")
+    (handle,), labels = ax.get_legend_handles_labels()
+    assert labels == ["fly"]
+    assert handle.get_facecolor() == to_rgba("tab:blue")
 
 
 def test_unknown_view_raises(ax):
@@ -176,17 +307,20 @@ def test_segment_triangles_shape_and_mirror():
 
 
 def test_silhouette_follows_mesh_not_hull():
-    # Two disjoint triangles: the silhouette is their union (a concave region), so
-    # a point in the gap between them is *outside* it -- unlike a convex hull, which
-    # would bridge the gap and contain that point.
+    # An L made of two bars, plus a separate sliver. The notch of the L is outside the
+    # silhouette (a convex hull would include it), and only the largest blob is kept.
     triangles = np.array(
         [
-            [[0, 0], [1, 0], [0, 1]],
-            [[3, 0], [4, 0], [3, 1]],
+            [[0, 0], [4, 0], [4, 1]],
+            [[0, 0], [4, 1], [0, 1]],
+            [[0, 0], [1, 0], [1, 4]],
+            [[0, 0], [1, 4], [0, 4]],
+            [[8, 0], [9, 0], [8, 1]],
         ],
         dtype=float,
     )
     path = _silhouette_path(triangles)
-    assert path.contains_point((0.2, 0.2))  # inside the first triangle
-    assert path.contains_point((3.3, 0.2))  # inside the second triangle
-    assert not path.contains_point((2.0, 0.2))  # in the gap (a hull would include it)
+    assert path.contains_point((3.5, 0.5))  # in one bar
+    assert path.contains_point((0.5, 3.5))  # in the other
+    assert not path.contains_point((2.0, 2.0))  # in the notch
+    assert not path.contains_point((8.3, 0.2))  # in the sliver

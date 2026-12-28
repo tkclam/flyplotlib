@@ -2,12 +2,12 @@
 
 The public API is intentionally small:
 
-- :func:`add_fly` -- draw a fly at a position/rotation/size.
-- :func:`add_paths` -- draw the paths of any bundled or custom SVG.
-- :func:`add_muscles` -- draw the leg muscles.
-- :func:`mushow` -- color the leg muscles by a per-muscle scalar value.
-- :class:`Segment` -- the leg muscle segments enumeration.
-- :func:`add_neuromechfly` -- draw a posed NeuroMechFly cartoon from joint angles.
+- `add_paths` -- draw the paths of any bundled or custom SVG.
+- `add_muscles` -- draw the leg muscles.
+- `mushow` -- color the leg muscles by a per-muscle scalar value.
+- `Segment` -- the leg muscle segments enumeration.
+- `add_neuromechfly` -- draw a posed NeuroMechFly cartoon from joint angles.
+- `add_fly` -- draw a static top-view fly (deprecated).
 """
 
 from importlib.metadata import PackageNotFoundError, version
@@ -27,8 +27,8 @@ except PackageNotFoundError:  # not installed (e.g. running from a source tree)
     __version__ = "0.0.0+unknown"
 
 __all__ = [
-    "add_fly",
     "add_paths",
+    "add_fly",
     "add_muscles",
     "mushow",
     "Segment",
